@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>점령전 실시간 현황판</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: radial-gradient(circle at top center, #2d1b4e 0%, #160c28 50%, #0d0719 100%);
+      color: #f3e8ff;
+      min-height: 100vh;
+    }
+
+    .glass-panel {
+      background: rgba(34, 18, 56, 0.78);
+      border: 1px solid rgba(168, 85, 247, 0.25);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(10px);
+    }
+
+    .server-badge {
+      background: rgba(120, 82, 22, 0.28);
+      border: 1px solid rgba(217, 165, 52, 0.65);
+      color: #f7d98c;
+    }
+
+    .location-pill {
+      background: linear-gradient(135deg, #6d28d9 0%, #4c1d95 100%);
+      border: 1px solid rgba(196, 181, 253, 0.35);
+      color: #f5f3ff;
+      box-shadow: 0 2px 10px rgba(109, 40, 217, 0.35);
+    }
+
+    .delete-btn {
+      background: linear-gradient(180deg, rgba(153, 27, 27, 0.85) 0%, rgba(107, 19, 19, 0.9) 100%);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      color: #fee2e2;
+      transition: all 0.15s ease;
+    }
+
+    .delete-btn:hover:not(:disabled) {
+      background: linear-gradient(180deg, rgba(185, 28, 28, 0.95) 0%, rgba(127, 29, 29, 0.95) 100%);
+      border-color: rgba(252, 165, 165, 0.7);
+      transform: translateY(-1px);
+    }
+
+    .delete-btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .pulse-dot {
+      animation: pulseGlow 1.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    /* 스크롤바 커스텀 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(20, 10, 35, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(139, 92, 246, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-purple-600/40 selection:text-white">
+  <div class="max-w-4xl mx-auto px-3 sm:px-5 py-5 sm:py-8">
+    <!-- 상단 헤더 -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
+          <span class="inline-block w-2.5 h-6 rounded-full bg-gradient-to-b from-purple-400 to-fuchsia-600"></span>
+          점령전 실시간 현황판
+        </h1>
+        <p class="text-xs sm:text-sm text-purple-200/75 mt-1">
+          예시: <span class="text-amber-300/90 font-medium">홍길동 / 1서버 / 암흑최상2</span> (입력한 위치 그대로 동기화)
+        </p>
+      </div>
+
+      <!-- 동기화 상태 배지 -->
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-950/80 border border-purple-500/30 text-xs font-medium text-purple-100">
+        <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 pulse-dot"></span>
+        <span id="syncText">연결 중...</span>
+      </div>
+    </header>
+
+    <!-- 입력 영역 -->
+    <section class="glass-panel rounded-2xl p-4 sm:p-5 mb-5">
+      <form id="entryForm" class="flex flex-col sm:flex-row gap-2.5">
+        <div class="relative flex-1">
+          <input
+            id="quickInput"
+            type="text"
+            autocomplete="off"
+            placeholder="아이디 / x서버 / 점령위치 (예: 홍길동 / 1서버 / 암흑최상2)"
+            class="w-full px-4 py-3 rounded-xl bg-[#160b29] border border-purple-500/35 text-sm sm:text-base text-white placeholder-purple-300/45 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-400 transition"
+          />
+        </div>
+        <button
+          id="submitBtn"
+          type="submit"
+          class="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-lg shadow-purple-900/50 transition whitespace-nowrap"
+        >
+          등록
+        </button>
+      </form>
+
+      <!-- 옵션 바: 중복 자동 삭제 토글 / 중복 정리 버튼 -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mt-3.5 pt-3 border-t border-purple-500/20">
+        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+          <input id="autoDedupToggle" type="checkbox" checked class="sr-only peer" />
+          <div class="w-10 h-5 bg-purple-950 border border-purple-500/40 rounded-full peer peer-checked:bg-purple-600 transition relative after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:w-3.5 after:h-3.5 after:transition-all peer-checked:after:translate-x-5"></div>
+          <span class="text-xs sm:text-sm text-purple-100/90 font-medium">
+            중복 자동 삭제 <span class="text-purple-300/65 text-xs">(같은 아이디·위치 재등록 시 이전 기록 삭제)</span>
+          </span>
+        </label>
+
+        <div class="flex items-center gap-2">
+          <span id="dupCountBadge" class="hidden px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-semibold">
+            중복 0건
+          </span>
+          <button
+            id="cleanupDupBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-purple-900/70 hover:bg-purple-800/80 border border-purple-400/35 text-xs font-semibold text-purple-100 transition disabled:opacity-40"
+          >
+            중복 정리
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 서버 필터 영역 -->
+    <section class="mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2.5">
+          <label for="serverFilterSelect" class="text-xs sm:text-sm font-semibold text-purple-200/90 whitespace-nowrap">
+            서버 필터
+          </label>
+          <select
+            id="serverFilterSelect"
+            class="px-3.5 py-2 rounded-xl bg-[#1a0d2e] border border-purple-500/40 text-xs sm:text-sm font-bold text-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:border-amber-400/60 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed min-w-[160px]"
+          >
+            <option value="전체">동기화된 서버 없음</option>
+          </select>
+        </div>
+        <span id="totalCountLabel" class="text-xs text-purple-300/70">총 0건</span>
+      </div>
+      <div id="serverFilterContainer" class="flex flex-wrap gap-2">
+        <!-- JS로 서버 필터 버튼 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 현황 테이블 -->
+    <section class="glass-panel rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[520px]">
+          <thead>
+            <tr class="bg-purple-950/75 border-b border-purple-500/30 text-xs sm:text-sm text-amber-200/90 font-bold">
+              <th class="py-3.5 px-4">아이디 / 서버</th>
+              <th class="py-3.5 px-4">점령 중인 위치</th>
+              <th class="py-3.5 px-4">최근 갱신</th>
+              <th class="py-3.5 px-4 text-center">관리</th>
+            </tr>
+          </thead>
+          <tbody id="statusTableBody" class="divide-y divide-purple-500/20 text-sm">
+            <!-- JS로 데이터 행 렌더링 -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 빈 상태 안내 -->
+      <div id="emptyState" class="hidden py-14 px-4 text-center">
+        <p class="text-purple-200/75 text-sm sm:text-base font-medium">표시할 점령 현황이 없습니다.</p>
+        <p class="text-purple-300/50 text-xs mt-1.5">위 입력창에 <span class="text-amber-300/80">아이디 / 1서버 / 암흑최상2</span> 형식으로 입력해 보세요.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- 토스트 메시지 -->
+  <div
+    id="toastContainer"
+    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"
+  ></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      deleteDoc,
+      doc,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // DOM 요소 참조
+    const syncDot = document.getElementById("syncDot");
+    const syncText = document.getElementById("syncText");
+    const entryForm = document.getElementById("entryForm");
+    const quickInput = document.getElementById("quickInput");
+    const submitBtn = document.getElementById("submitBtn");
+    const autoDedupToggle = document.getElementById("autoDedupToggle");
+    const dupCountBadge = document.getElementById("dupCountBadge");
+    const cleanupDupBtn = document.getElementById("cleanupDupBtn");
+    const serverFilterSelect = document.getElementById("serverFilterSelect");
+    const serverFilterContainer = document.getElementById("serverFilterContainer");
+    const totalCountLabel = document.getElementById("totalCountLabel");
+    const statusTableBody = document.getElementById("statusTableBody");
+    const emptyState = document.getElementById("emptyState");
+    const toastContainer = document.getElementById("toastContainer");
+
+    // 환경 변수 및 Firebase 초기화
+    const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== "undefined" ? __firebase_config : "{}");
+
+    const hasFirebaseConfig = firebaseConfig && Object.keys(firebaseConfig).length > 0 && Boolean(firebaseConfig.projectId);
+    let app = null;
+    let auth = null;
+    let db = null;
+    let entriesCol = null;
+
+    if (hasFirebaseConfig) {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+      entriesCol = collection(db, "artifacts", appId, "public", "data", "occupation_entries");
+    }
+
+    // 로컬 저장소 폴백 설정 (Firestore 권한 오류 또는 미설정 시 자동 전환)
+    const LOCAL_STORAGE_KEY = `occupation_board_entries_${appId}`;
+    const localChannel = typeof BroadcastChannel !== "undefined"
+      ? new BroadcastChannel(`occupation_board_sync_${appId}`)
+      : null;
+
+    // 상태 변수
+    let currentUser = null;
+    let useLocalMode = false;
+    let allEntries = [];
+    let selectedServer = "전체";
+    let autoDedup = true;
+
+    // 유틸리티 함수
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function normalizeText(str) {
+      return String(str || "").trim().replace(/\s+/g, "").toLowerCase();
+    }
+
+    function getTimeMs(entry) {
+      if (entry.updatedAt && typeof entry.updatedAt.toMillis === "function") {
+        return entry.updatedAt.toMillis();
+      }
+      if (typeof entry.clientTime === "number") {
+        return entry.clientTime;
+      }
+      return 0;
+    }
+
+    function formatKoreanTime(ms) {
+      if (!ms) return "-";
+      const date = new Date(ms);
+      return date.toLocaleTimeString("ko-KR", {
+        hour12: true,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function showToast(message, type = "info") {
+      const toast = document.createElement("div");
+      const colorMap = {
+        success: "bg-emerald-900/95 border-emerald-400/50 text-emerald-100",
+        error: "bg-rose-900/95 border-rose-400/50 text-rose-100",
+        info: "bg-purple-900/95 border-purple-400/50 text-purple-100"
+      };
+      toast.className = `px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl transition-all duration-300 ${colorMap[type] || colorMap.info}`;
+      toast.textContent = message;
+      toastContainer.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(8px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    function parseQuickInput(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+
+      // '/' 구분자 우선 파싱
+      let parts = trimmed.split("/").map((p) => p.trim()).filter(Boolean);
+
+      // '/'가 부족하면 공백 기준 파싱 시도
+      if (parts.length < 3) {
+        parts = trimmed.split(/\s+/).map((p) => p.trim()).filter(Boolean);
+        if (parts.length >= 3) {
+          return {
+            playerId: parts[0],
+            server: parts[1],
+            location: parts.slice(2).join(" ")
+          };
+        }
+        return {
+          error: "형식을 확인해 주세요. 예: 홍길동 / 1서버 / 암흑최상2"
+        };
+      }
+
+      return {
+        playerId: parts[0],
+        server: parts[1],
+        location: parts.slice(2).join(" / ")
+      };
+    }
+
+    function analyzeDuplicates(sortedEntries) {
+      const seenIds = new Set();
+      const seenLocations = new Set();
+      const dupIds = new Set();
+
+      for (const entry of sortedEntries) {
+        const idKey = normalizeText(entry.playerId);
+        const locKey = `${normalizeText(entry.server)}|${normalizeText(entry.location)}`;
+
+        const isDup = seenIds.has(idKey) || seenLocations.has(locKey);
+        if (isDup) {
+          dupIds.add(entry.id);
+        } else {
+          if (idKey) seenIds.add(idKey);
+          if (locKey) seenLocations.add(locKey);
+        }
+      }
+      return dupIds;
+    }
+
+    // 로컬 저장소 헬퍼
+    function loadLocalEntries() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        console.warn("로컬 데이터 로드 실패:", e);
+        return [];
+      }
+    }
+
+    function saveLocalEntries(entries) {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries));
+        if (localChannel) {
+          localChannel.postMessage({ type: "SYNC", entries });
+        }
+      } catch (e) {
+        console.warn("로컬 데이터 저장 실패:", e);
+      }
+    }
+
+    function switchToLocalMode(reasonText) {
+      if (useLocalMode) return;
+      useLocalMode = true;
+      allEntries = loadLocalEntries();
+      setSyncStatus("local", "로컬 동기화 중");
+      renderServerFilters();
+      renderTable();
+
+      if (localChannel) {
+        localChannel.onmessage = (event) => {
+          if (event.data && event.data.type === "SYNC" && useLocalMode) {
+            allEntries = loadLocalEntries();
+            renderServerFilters();
+            renderTable();
+          }
+        };
+      }
+      window.addEventListener("storage", (e) => {
+        if (e.key === LOCAL_STORAGE_KEY && useLocalMode) {
+          allEntries = loadLocalEntries();
+          renderServerFilters();
+          renderTable();
+        }
+      });
+
+      if (reasonText) {
+        showToast(reasonText, "info");
+      }
+    }
+
+    // 동기화 상태 UI 업데이트
+    function setSyncStatus(state, text) {
+      syncText.textContent = text;
+      syncDot.className = "w-2 h-2 rounded-full";
+      if (state === "live") {
+        syncDot.classList.add("bg-emerald-400", "pulse-dot");
+      } else if (state === "local") {
+        syncDot.classList.add("bg-sky-400", "pulse-dot");
+      } else if (state === "error") {
+        syncDot.classList.add("bg-rose-400");
+      } else {
+        syncDot.classList.add("bg-amber-400", "pulse-dot");
+      }
+    }
+
+    // 서버 필터 렌더링
+    function renderServerFilters() {
+      const serverCounts = new Map();
+      for (const entry of allEntries) {
+        const srv = (entry.server || "").trim();
+        if (!srv) continue;
+        serverCounts.set(srv, (serverCounts.get(srv) || 0) + 1);
+      }
+
+      const servers = Array.from(serverCounts.keys()).sort((a, b) =>
+        a.localeCompare(b, "ko", { numeric: true })
+      );
+
+      if (selectedServer !== "전체" && !serverCounts.has(selectedServer)) {
+        selectedServer = "전체";
+      }
+
+      // 드롭다운(select) 목록 갱신: 동기화된 서버만 표시
+      if (servers.length === 0) {
+        serverFilterSelect.innerHTML = `<option value="전체">동기화된 서버 없음</option>`;
+        serverFilterSelect.disabled = true;
+      } else {
+        serverFilterSelect.disabled = false;
+        const optionsHtml = [
+          `<option value="전체">전체 서버 (${allEntries.length})</option>`,
+          ...servers.map((srv) => {
+            const count = serverCounts.get(srv) || 0;
+            return `<option value="${escapeHtml(srv)}">${escapeHtml(srv)} (${count})</option>`;
+          })
+        ].join("");
+        serverFilterSelect.innerHTML = optionsHtml;
+        serverFilterSelect.value = selectedServer;
+      }
+
+      const filterList = ["전체", ...servers];
+      serverFilterContainer.innerHTML = filterList
+        .map((srv) => {
+          const isActive = selectedServer === srv;
+          const count = srv === "전체" ? allEntries.length : serverCounts.get(srv) || 0;
+          const activeClass = isActive
+            ? "bg-gradient-to-r from-amber-500/90 to-yellow-600/90 text-[#1b1003] border-amber-300 shadow-md shadow-amber-900/40"
+            : "bg-purple-950/70 text-purple-100/90 border-purple-500/30 hover:border-amber-400/50 hover:text-amber-200";
+
+          return `
+            <button
+              type="button"
+              data-server="${escapeHtml(srv)}"
+              class="px-3.5 py-1.5 rounded-full border text-xs sm:text-sm font-bold transition ${activeClass}"
+            >
+              ${escapeHtml(srv)} <span class="opacity-75 font-semibold ml-0.5">${count}</span>
+            </button>
+          `;
+        })
+        .join("");
+
+      serverFilterContainer.querySelectorAll("[data-server]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedServer = btn.getAttribute("data-server") || "전체";
+          renderServerFilters();
+          renderTable();
+        });
+      });
+    }
+
+    // 서버 필터 드롭다운 선택 이벤트
+    serverFilterSelect.addEventListener("change", (e) => {
+      selectedServer = e.target.value || "전체";
+      renderServerFilters();
+      renderTable();
+    });
+
+    // 현황 테이블 렌더링
+    function renderTable() {
+      const sortedAll = [...allEntries].sort((a, b) => getTimeMs(b) - getTimeMs(a));
+      const dupIds = analyzeDuplicates(sortedAll);
+
+      // 중복 배지 & 정리 버튼 상태 갱신
+      if (dupIds.size > 0) {
+        dupCountBadge.textContent = `중복 ${dupIds.size}건`;
+        dupCountBadge.classList.remove("hidden");
+        cleanupDupBtn.disabled = false;
+      } else {
+        dupCountBadge.classList.add("hidden");
+        cleanupDupBtn.disabled = true;
+      }
+
+      const filtered =
+        selectedServer === "전체"
+          ? sortedAll
+          : sortedAll.filter((entry) => (entry.server || "").trim() === selectedServer);
+
+      totalCountLabel.textContent = `표시 ${filtered.length}건 / 전체 ${allEntries.length}건`;
+
+      if (filtered.length === 0) {
+        statusTableBody.innerHTML = "";
+        emptyState.classList.remove("hidden");
+        return;
+      }
+
+      emptyState.classList.add("hidden");
+      statusTableBody.innerHTML = filtered
+        .map((entry) => {
+          const isDup = dupIds.has(entry.id);
+          const timeText = formatKoreanTime(getTimeMs(entry));
+
+          return `
+            <tr class="hover:bg-purple-800/20 transition ${isDup ? "bg-rose-950/20" : ""}">
+              <td class="py-3 px-4 align-middle">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-white">${escapeHtml(entry.playerId)}</span>
+                  <span class="server-badge px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">
+                    ${escapeHtml(entry.server)}
+                  </span>
+                  ${
+                    isDup
+                      ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[11px] font-bold">중복</span>`
+                      : ""
+                  }
+                </div>
+              </td>
+              <td class="py-3 px-4 align-middle">
+                <span class="location-pill inline-block px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap">
+                  ${escapeHtml(entry.location)}
+                </span>
+              </td>
+              <td class="py-3 px-4 align-middle text-xs sm:text-sm text-purple-100/85 font-medium whitespace-nowrap">
+                ${escapeHtml(timeText)}
+              </td>
+              <td class="py-3 px-4 align-middle text-center">
+                <button
+                  type="button"
+                  data-delete-id="${escapeHtml(entry.id)}"
+                  class="delete-btn px-3.5 py-1 rounded-full text-xs font-bold whitespace-nowrap"
+                >
+                  삭제
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      statusTableBody.querySelectorAll("[data-delete-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const docId = btn.getAttribute("data-delete-id");
+          if (!docId) return;
+          if (!useLocalMode && !currentUser) return;
+          btn.disabled = true;
+          btn.textContent = "...";
+          try {
+            if (useLocalMode) {
+              allEntries = allEntries.filter((entry) => entry.id !== docId);
+              saveLocalEntries(allEntries);
+              renderServerFilters();
+              renderTable();
+            } else {
+              await deleteDoc(doc(db, "artifacts", appId, "public", "data", "occupation_entries", docId));
+            }
+            showToast("항목이 삭제되었습니다.", "info");
+          } catch (err) {
+            console.error("삭제 실패:", err);
+            showToast("삭제 중 오류가 발생했습니다.", "error");
+            btn.disabled = false;
+            btn.textContent = "삭제";
+          }
+        });
+      });
+    }
+
+    // 중복 자동 삭제 토글
+    autoDedupToggle.addEventListener("change", (e) => {
+      autoDedup = Boolean(e.target.checked);
+      showToast(
+        autoDedup
+          ? "중복 자동 삭제가 켜졌습니다."
+          : "중복 자동 삭제가 꺼졌습니다. 중복 항목은 배지로 표시됩니다.",
+        "info"
+      );
+    });
+
+    // 수동 중복 정리 버튼
+    cleanupDupBtn.addEventListener("click", async () => {
+      if (!useLocalMode && !currentUser) return;
+      const sorted = [...allEntries].sort((a, b) => getTimeMs(b) - getTimeMs(a));
+      const dupIds = analyzeDuplicates(sorted);
+
+      if (dupIds.size === 0) {
+        showToast("정리할 중복 항목이 없습니다.", "info");
+        return;
+      }
+
+      cleanupDupBtn.disabled = true;
+      try {
+        if (useLocalMode) {
+          allEntries = allEntries.filter((entry) => !dupIds.has(entry.id));
+          saveLocalEntries(allEntries);
+          renderServerFilters();
+          renderTable();
+        } else {
+          const tasks = Array.from(dupIds).map((id) =>
+            deleteDoc(doc(db, "artifacts", appId, "public", "data", "occupation_entries", id))
+          );
+          await Promise.all(tasks);
+        }
+        showToast(`이전 중복 기록 ${dupIds.size}건을 정리했습니다.`, "success");
+      } catch (err) {
+        console.error("중복 정리 실패:", err);
+        showToast("중복 정리 중 오류가 발생했습니다.", "error");
+      } finally {
+        cleanupDupBtn.disabled = false;
+      }
+    });
+
+    // 폼 제출 (등록)
+    entryForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!useLocalMode && !currentUser) {
+        showToast("서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.", "error");
+        return;
+      }
+
+      const parsed = parseQuickInput(quickInput.value);
+      if (!parsed) return;
+      if (parsed.error) {
+        showToast(parsed.error, "error");
+        quickInput.focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      const originalText = submitBtn.textContent;
+      submitBtn.textContent = "등록 중";
+
+      try {
+        const newIdNorm = normalizeText(parsed.playerId);
+        const newSrvNorm = normalizeText(parsed.server);
+        const newLocNorm = normalizeText(parsed.location);
+
+        let removedCount = 0;
+        const toDelete = autoDedup
+          ? allEntries.filter((entry) => {
+              const sameId = normalizeText(entry.playerId) === newIdNorm;
+              const sameLoc = normalizeText(entry.server) === newSrvNorm && normalizeText(entry.location) === newLocNorm;
+              return sameId || sameLoc;
+            })
+          : [];
+
+        if (useLocalMode) {
+          if (toDelete.length > 0) {
+            const removeIds = new Set(toDelete.map((d) => d.id));
+            allEntries = allEntries.filter((entry) => !removeIds.has(entry.id));
+            removedCount = toDelete.length;
+          }
+          const newEntry = {
+            id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            playerId: parsed.playerId,
+            server: parsed.server,
+            location: parsed.location,
+            rawInput: quickInput.value.trim(),
+            clientTime: Date.now()
+          };
+          allEntries = [newEntry, ...allEntries];
+          saveLocalEntries(allEntries);
+          renderServerFilters();
+          renderTable();
+        } else {
+          if (toDelete.length > 0) {
+            await Promise.all(
+              toDelete.map((entry) =>
+                deleteDoc(doc(db, "artifacts", appId, "public", "data", "occupation_entries", entry.id))
+              )
+            );
+            removedCount = toDelete.length;
+          }
+
+          await addDoc(entriesCol, {
+            playerId: parsed.playerId,
+            server: parsed.server,
+            location: parsed.location,
+            rawInput: quickInput.value.trim(),
+            updatedAt: serverTimestamp(),
+            clientTime: Date.now()
+          });
+        }
+
+        quickInput.value = "";
+        quickInput.focus();
+
+        if (removedCount > 0) {
+          showToast(`등록 완료 (이전 중복 ${removedCount}건 자동 삭제)`, "success");
+        } else {
+          showToast("현황이 등록되었습니다.", "success");
+        }
+      } catch (err) {
+        console.error("등록 실패:", err);
+        showToast("등록 중 오류가 발생했습니다.", "error");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      }
+    });
+
+    // 인증 및 실시간 리스너 연결
+    async function init() {
+      if (!hasFirebaseConfig) {
+        switchToLocalMode("로컬 동기화 모드로 실행되었습니다.");
+        return;
+      }
+
+      try {
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          switchToLocalMode("로컬 동기화 모드로 전환되었습니다.");
+          return;
+        }
+
+        onSnapshot(
+          entriesCol,
+          (snapshot) => {
+            allEntries = snapshot.docs.map((d) => ({
+              id: d.id,
+              ...d.data()
+            }));
+            setSyncStatus("live", "실시간 동기화 중");
+            renderServerFilters();
+            renderTable();
+          },
+          (err) => {
+            console.warn("Firestore 권한 오류로 로컬 동기화 모드로 전환합니다:", err.code || err.message);
+            switchToLocalMode("DB 권한 제한으로 로컬 동기화 모드로 전환되었습니다.");
+          }
+        );
+      } catch (err) {
+        console.warn("Firebase 초기화 실패로 로컬 동기화 모드로 전환합니다:", err);
+        switchToLocalMode("로컬 동기화 모드로 전환되었습니다.");
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
