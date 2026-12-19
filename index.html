@@ -70,7 +70,7 @@
           점령전 실시간 현황판
         </h1>
         <p class="text-xs sm:text-sm text-purple-200/75 mt-1">
-          예시: <span class="text-amber-300/90 font-medium">홍길동 / 1서버 / 암흑최상2</span> (입력한 위치 그대로 동기화)
+          예시: <span class="text-amber-300/90 font-medium">홍길동 / 1서버 / 암흑최상2</span> (숫자만 써도 <span class="text-amber-300/90 font-medium">1서버</span>로 자동 통합)
         </p>
       </div>
 
@@ -230,6 +230,14 @@
       return String(str || "").trim().replace(/\s+/g, "").toLowerCase();
     }
 
+    function normalizeServerName(raw) {
+      const s = String(raw || "").trim().replace(/\s+/g, "");
+      if (!s) return "";
+      const match = s.match(/^(\d+)(?:서버|섭)?$/);
+      if (match) return `${match[1]}서버`;
+      return s;
+    }
+
     function getTimeMs(entry) {
       if (entry.updatedAt && typeof entry.updatedAt.toMillis === "function") return entry.updatedAt.toMillis();
       if (typeof entry.clientTime === "number") return entry.clientTime;
@@ -270,11 +278,19 @@
       if (parts.length < 3) {
         parts = trimmed.split(/\s+/).map((p) => p.trim()).filter(Boolean);
         if (parts.length >= 3) {
-          return { playerId: parts[0], server: parts[1], location: parts.slice(2).join(" ") };
+          return {
+            playerId: parts[0],
+            server: normalizeServerName(parts[1]),
+            location: parts.slice(2).join(" ")
+          };
         }
         return { error: "형식을 확인해 주세요. 예: 홍길동 / 1서버 / 암흑최상2" };
       }
-      return { playerId: parts[0], server: parts[1], location: parts.slice(2).join(" / ") };
+      return {
+        playerId: parts[0],
+        server: normalizeServerName(parts[1]),
+        location: parts.slice(2).join(" / ")
+      };
     }
 
     function analyzeDuplicates(sortedEntries) {
@@ -283,7 +299,7 @@
       const dupIds = new Set();
       for (const entry of sortedEntries) {
         const idKey = normalizeText(entry.playerId);
-        const locKey = `${normalizeText(entry.server)}|${normalizeText(entry.location)}`;
+        const locKey = `${normalizeServerName(entry.server)}|${normalizeText(entry.location)}`;
         if (seenIds.has(idKey) || seenLocations.has(locKey)) {
           dupIds.add(entry.id);
         } else {
@@ -341,7 +357,7 @@
     function renderServerFilters() {
       const serverCounts = new Map();
       for (const entry of allEntries) {
-        const srv = (entry.server || "").trim();
+        const srv = normalizeServerName(entry.server);
         if (!srv) continue;
         serverCounts.set(srv, (serverCounts.get(srv) || 0) + 1);
       }
@@ -408,7 +424,7 @@
 
       const filtered = selectedServer === "전체"
         ? sortedAll
-        : sortedAll.filter((entry) => (entry.server || "").trim() === selectedServer);
+        : sortedAll.filter((entry) => normalizeServerName(entry.server) === selectedServer);
 
       totalCountLabel.textContent = `표시 ${filtered.length}건 / 전체 ${allEntries.length}건`;
 
@@ -422,12 +438,13 @@
       statusTableBody.innerHTML = filtered
         .map((entry) => {
           const isDup = dupIds.has(entry.id);
+          const displayServer = normalizeServerName(entry.server) || entry.server;
           return `
             <tr class="hover:bg-purple-800/20 transition ${isDup ? "bg-rose-950/20" : ""}">
               <td class="py-3 px-4 align-middle">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-bold text-white">${escapeHtml(entry.playerId)}</span>
-                  <span class="server-badge px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">${escapeHtml(entry.server)}</span>
+                  <span class="server-badge px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">${escapeHtml(displayServer)}</span>
                   ${isDup ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[11px] font-bold">중복</span>` : ""}
                 </div>
               </td>
@@ -505,13 +522,13 @@
       submitBtn.disabled = true;
       try {
         const newIdNorm = normalizeText(parsed.playerId);
-        const newSrvNorm = normalizeText(parsed.server);
+        const newSrvNorm = normalizeServerName(parsed.server);
         const newLocNorm = normalizeText(parsed.location);
 
         const toDelete = autoDedup
           ? allEntries.filter((entry) => {
               const sameId = normalizeText(entry.playerId) === newIdNorm;
-              const sameLoc = normalizeText(entry.server) === newSrvNorm && normalizeText(entry.location) === newLocNorm;
+              const sameLoc = normalizeServerName(entry.server) === newSrvNorm && normalizeText(entry.location) === newLocNorm;
               return sameId || sameLoc;
             })
           : [];
