@@ -1,8 +1,9 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>점령전 실시간 현황판</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,6 +15,7 @@
       background: radial-gradient(circle at top center, #2d1b4e 0%, #160c28 50%, #0d0719 100%);
       color: #f3e8ff;
       min-height: 100vh;
+      padding-bottom: env(safe-area-inset-bottom);
     }
 
     .glass-panel {
@@ -49,10 +51,6 @@
       transform: translateY(-1px);
     }
 
-    .delete-btn:active:not(:disabled) {
-      transform: translateY(0);
-    }
-
     .pulse-dot {
       animation: pulseGlow 1.8s infinite ease-in-out;
     }
@@ -61,24 +59,10 @@
       0%, 100% { opacity: 1; transform: scale(1); }
       50% { opacity: 0.45; transform: scale(0.85); }
     }
-
-    /* 스크롤바 커스텀 */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: rgba(20, 10, 35, 0.5);
-    }
-    ::-webkit-scrollbar-thumb {
-      background: rgba(139, 92, 246, 0.45);
-      border-radius: 9999px;
-    }
   </style>
 </head>
 <body class="antialiased selection:bg-purple-600/40 selection:text-white">
   <div class="max-w-4xl mx-auto px-3 sm:px-5 py-5 sm:py-8">
-    <!-- 상단 헤더 -->
     <header class="flex flex-wrap items-center justify-between gap-3 mb-5">
       <div>
         <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
@@ -90,35 +74,30 @@
         </p>
       </div>
 
-      <!-- 동기화 상태 배지 -->
       <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-950/80 border border-purple-500/30 text-xs font-medium text-purple-100">
         <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 pulse-dot"></span>
         <span id="syncText">연결 중...</span>
       </div>
     </header>
 
-    <!-- 입력 영역 -->
     <section class="glass-panel rounded-2xl p-4 sm:p-5 mb-5">
       <form id="entryForm" class="flex flex-col sm:flex-row gap-2.5">
-        <div class="relative flex-1">
-          <input
-            id="quickInput"
-            type="text"
-            autocomplete="off"
-            placeholder="아이디 / x서버 / 점령위치 (예: 홍길동 / 1서버 / 암흑최상2)"
-            class="w-full px-4 py-3 rounded-xl bg-[#160b29] border border-purple-500/35 text-sm sm:text-base text-white placeholder-purple-300/45 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-400 transition"
-          />
-        </div>
+        <input
+          id="quickInput"
+          type="text"
+          autocomplete="off"
+          placeholder="아이디 / x서버 / 점령위치 (예: 홍길동 / 1서버 / 암흑최상2)"
+          class="flex-1 px-4 py-3 rounded-xl bg-[#160b29] border border-purple-500/35 text-base text-white placeholder-purple-300/45 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-400 transition"
+        />
         <button
           id="submitBtn"
           type="submit"
-          class="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-lg shadow-purple-900/50 transition whitespace-nowrap"
+          class="px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-purple-900/50 transition whitespace-nowrap"
         >
           등록
         </button>
       </form>
 
-      <!-- 옵션 바: 중복 자동 삭제 토글 / 중복 정리 버튼 -->
       <div class="flex flex-wrap items-center justify-between gap-3 mt-3.5 pt-3 border-t border-purple-500/20">
         <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
           <input id="autoDedupToggle" type="checkbox" checked class="sr-only peer" />
@@ -135,7 +114,7 @@
           <button
             id="cleanupDupBtn"
             type="button"
-            class="px-3 py-1.5 rounded-lg bg-purple-900/70 hover:bg-purple-800/80 border border-purple-400/35 text-xs font-semibold text-purple-100 transition disabled:opacity-40"
+            class="px-3 py-1.5 min-h-[36px] rounded-lg bg-purple-900/70 hover:bg-purple-800/80 border border-purple-400/35 text-xs font-semibold text-purple-100 transition disabled:opacity-40"
           >
             중복 정리
           </button>
@@ -143,7 +122,6 @@
       </div>
     </section>
 
-    <!-- 서버 필터 영역 -->
     <section class="mb-4">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div class="flex items-center gap-2.5">
@@ -152,19 +130,16 @@
           </label>
           <select
             id="serverFilterSelect"
-            class="px-3.5 py-2 rounded-xl bg-[#1a0d2e] border border-purple-500/40 text-xs sm:text-sm font-bold text-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:border-amber-400/60 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed min-w-[160px]"
+            class="px-3.5 py-2 min-h-[40px] rounded-xl bg-[#1a0d2e] border border-purple-500/40 text-sm font-bold text-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition disabled:opacity-50 min-w-[160px]"
           >
             <option value="전체">동기화된 서버 없음</option>
           </select>
         </div>
         <span id="totalCountLabel" class="text-xs text-purple-300/70">총 0건</span>
       </div>
-      <div id="serverFilterContainer" class="flex flex-wrap gap-2">
-        <!-- JS로 서버 필터 버튼 렌더링 -->
-      </div>
+      <div id="serverFilterContainer" class="flex flex-wrap gap-2"></div>
     </section>
 
-    <!-- 현황 테이블 -->
     <section class="glass-panel rounded-2xl overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse min-w-[520px]">
@@ -176,13 +151,10 @@
               <th class="py-3.5 px-4 text-center">관리</th>
             </tr>
           </thead>
-          <tbody id="statusTableBody" class="divide-y divide-purple-500/20 text-sm">
-            <!-- JS로 데이터 행 렌더링 -->
-          </tbody>
+          <tbody id="statusTableBody" class="divide-y divide-purple-500/20 text-sm"></tbody>
         </table>
       </div>
 
-      <!-- 빈 상태 안내 -->
       <div id="emptyState" class="hidden py-14 px-4 text-center">
         <p class="text-purple-200/75 text-sm sm:text-base font-medium">표시할 점령 현황이 없습니다.</p>
         <p class="text-purple-300/50 text-xs mt-1.5">위 입력창에 <span class="text-amber-300/80">아이디 / 1서버 / 암흑최상2</span> 형식으로 입력해 보세요.</p>
@@ -190,15 +162,11 @@
     </section>
   </div>
 
-  <!-- 토스트 메시지 -->
-  <div
-    id="toastContainer"
-    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"
-  ></div>
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
       getFirestore,
       collection,
@@ -209,7 +177,26 @@
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    // DOM 요소 참조
+    const firebaseConfig = {
+      apiKey: "AIzaSyDlC9PA7aOY72r1KmnogZZvLZR9NwEFgwM",
+      authDomain: "jb0403.firebaseapp.com",
+      projectId: "jb0403",
+      storageBucket: "jb0403.firebasestorage.app",
+      messagingSenderId: "975669783562",
+      appId: "1:975669783562:web:b885d8b2543b9fabe243f3"
+    };
+
+    const COLLECTION_PATH = "occupation_entries";
+    const LOCAL_STORAGE_KEY = "occupation_board_entries_jb0403";
+    const localChannel = typeof BroadcastChannel !== "undefined"
+      ? new BroadcastChannel("occupation_board_sync_jb0403")
+      : null;
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const entriesCol = collection(db, COLLECTION_PATH);
+
     const syncDot = document.getElementById("syncDot");
     const syncText = document.getElementById("syncText");
     const entryForm = document.getElementById("entryForm");
@@ -225,37 +212,11 @@
     const emptyState = document.getElementById("emptyState");
     const toastContainer = document.getElementById("toastContainer");
 
-    // 환경 변수 및 Firebase 초기화
-    const appId = typeof __app_id !== "undefined" ? __app_id : "default-app-id";
-    const firebaseConfig = JSON.parse(typeof __firebase_config !== "undefined" ? __firebase_config : "{}");
-
-    const hasFirebaseConfig = firebaseConfig && Object.keys(firebaseConfig).length > 0 && Boolean(firebaseConfig.projectId);
-    let app = null;
-    let auth = null;
-    let db = null;
-    let entriesCol = null;
-
-    if (hasFirebaseConfig) {
-      app = initializeApp(firebaseConfig);
-      auth = getAuth(app);
-      db = getFirestore(app);
-      entriesCol = collection(db, "artifacts", appId, "public", "data", "occupation_entries");
-    }
-
-    // 로컬 저장소 폴백 설정 (Firestore 권한 오류 또는 미설정 시 자동 전환)
-    const LOCAL_STORAGE_KEY = `occupation_board_entries_${appId}`;
-    const localChannel = typeof BroadcastChannel !== "undefined"
-      ? new BroadcastChannel(`occupation_board_sync_${appId}`)
-      : null;
-
-    // 상태 변수
-    let currentUser = null;
     let useLocalMode = false;
     let allEntries = [];
     let selectedServer = "전체";
     let autoDedup = true;
 
-    // 유틸리티 함수
     function escapeHtml(str) {
       return String(str || "")
         .replace(/&/g, "&amp;")
@@ -270,19 +231,14 @@
     }
 
     function getTimeMs(entry) {
-      if (entry.updatedAt && typeof entry.updatedAt.toMillis === "function") {
-        return entry.updatedAt.toMillis();
-      }
-      if (typeof entry.clientTime === "number") {
-        return entry.clientTime;
-      }
+      if (entry.updatedAt && typeof entry.updatedAt.toMillis === "function") return entry.updatedAt.toMillis();
+      if (typeof entry.clientTime === "number") return entry.clientTime;
       return 0;
     }
 
     function formatKoreanTime(ms) {
       if (!ms) return "-";
-      const date = new Date(ms);
-      return date.toLocaleTimeString("ko-KR", {
+      return new Date(ms).toLocaleTimeString("ko-KR", {
         hour12: true,
         hour: "2-digit",
         minute: "2-digit",
@@ -300,7 +256,6 @@
       toast.className = `px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold shadow-xl transition-all duration-300 ${colorMap[type] || colorMap.info}`;
       toast.textContent = message;
       toastContainer.appendChild(toast);
-
       setTimeout(() => {
         toast.style.opacity = "0";
         toast.style.transform = "translateY(8px)";
@@ -311,43 +266,25 @@
     function parseQuickInput(raw) {
       const trimmed = raw.trim();
       if (!trimmed) return null;
-
-      // '/' 구분자 우선 파싱
       let parts = trimmed.split("/").map((p) => p.trim()).filter(Boolean);
-
-      // '/'가 부족하면 공백 기준 파싱 시도
       if (parts.length < 3) {
         parts = trimmed.split(/\s+/).map((p) => p.trim()).filter(Boolean);
         if (parts.length >= 3) {
-          return {
-            playerId: parts[0],
-            server: parts[1],
-            location: parts.slice(2).join(" ")
-          };
+          return { playerId: parts[0], server: parts[1], location: parts.slice(2).join(" ") };
         }
-        return {
-          error: "형식을 확인해 주세요. 예: 홍길동 / 1서버 / 암흑최상2"
-        };
+        return { error: "형식을 확인해 주세요. 예: 홍길동 / 1서버 / 암흑최상2" };
       }
-
-      return {
-        playerId: parts[0],
-        server: parts[1],
-        location: parts.slice(2).join(" / ")
-      };
+      return { playerId: parts[0], server: parts[1], location: parts.slice(2).join(" / ") };
     }
 
     function analyzeDuplicates(sortedEntries) {
       const seenIds = new Set();
       const seenLocations = new Set();
       const dupIds = new Set();
-
       for (const entry of sortedEntries) {
         const idKey = normalizeText(entry.playerId);
         const locKey = `${normalizeText(entry.server)}|${normalizeText(entry.location)}`;
-
-        const isDup = seenIds.has(idKey) || seenLocations.has(locKey);
-        if (isDup) {
+        if (seenIds.has(idKey) || seenLocations.has(locKey)) {
           dupIds.add(entry.id);
         } else {
           if (idKey) seenIds.add(idKey);
@@ -357,14 +294,20 @@
       return dupIds;
     }
 
-    // 로컬 저장소 헬퍼
+    function setSyncStatus(state, text) {
+      syncText.textContent = text;
+      syncDot.className = "w-2 h-2 rounded-full";
+      if (state === "live") syncDot.classList.add("bg-emerald-400", "pulse-dot");
+      else if (state === "local") syncDot.classList.add("bg-sky-400", "pulse-dot");
+      else syncDot.classList.add("bg-amber-400", "pulse-dot");
+    }
+
     function loadLocalEntries() {
       try {
         const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : [];
         return Array.isArray(parsed) ? parsed : [];
-      } catch (e) {
-        console.warn("로컬 데이터 로드 실패:", e);
+      } catch {
         return [];
       }
     }
@@ -372,12 +315,8 @@
     function saveLocalEntries(entries) {
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(entries));
-        if (localChannel) {
-          localChannel.postMessage({ type: "SYNC", entries });
-        }
-      } catch (e) {
-        console.warn("로컬 데이터 저장 실패:", e);
-      }
+        if (localChannel) localChannel.postMessage({ type: "SYNC", entries });
+      } catch {}
     }
 
     function switchToLocalMode(reasonText) {
@@ -387,45 +326,18 @@
       setSyncStatus("local", "로컬 동기화 중");
       renderServerFilters();
       renderTable();
-
       if (localChannel) {
         localChannel.onmessage = (event) => {
-          if (event.data && event.data.type === "SYNC" && useLocalMode) {
+          if (event.data?.type === "SYNC" && useLocalMode) {
             allEntries = loadLocalEntries();
             renderServerFilters();
             renderTable();
           }
         };
       }
-      window.addEventListener("storage", (e) => {
-        if (e.key === LOCAL_STORAGE_KEY && useLocalMode) {
-          allEntries = loadLocalEntries();
-          renderServerFilters();
-          renderTable();
-        }
-      });
-
-      if (reasonText) {
-        showToast(reasonText, "info");
-      }
+      if (reasonText) showToast(reasonText, "info");
     }
 
-    // 동기화 상태 UI 업데이트
-    function setSyncStatus(state, text) {
-      syncText.textContent = text;
-      syncDot.className = "w-2 h-2 rounded-full";
-      if (state === "live") {
-        syncDot.classList.add("bg-emerald-400", "pulse-dot");
-      } else if (state === "local") {
-        syncDot.classList.add("bg-sky-400", "pulse-dot");
-      } else if (state === "error") {
-        syncDot.classList.add("bg-rose-400");
-      } else {
-        syncDot.classList.add("bg-amber-400", "pulse-dot");
-      }
-    }
-
-    // 서버 필터 렌더링
     function renderServerFilters() {
       const serverCounts = new Map();
       for (const entry of allEntries) {
@@ -442,20 +354,15 @@
         selectedServer = "전체";
       }
 
-      // 드롭다운(select) 목록 갱신: 동기화된 서버만 표시
       if (servers.length === 0) {
         serverFilterSelect.innerHTML = `<option value="전체">동기화된 서버 없음</option>`;
         serverFilterSelect.disabled = true;
       } else {
         serverFilterSelect.disabled = false;
-        const optionsHtml = [
+        serverFilterSelect.innerHTML = [
           `<option value="전체">전체 서버 (${allEntries.length})</option>`,
-          ...servers.map((srv) => {
-            const count = serverCounts.get(srv) || 0;
-            return `<option value="${escapeHtml(srv)}">${escapeHtml(srv)} (${count})</option>`;
-          })
+          ...servers.map((srv) => `<option value="${escapeHtml(srv)}">${escapeHtml(srv)} (${serverCounts.get(srv)})</option>`)
         ].join("");
-        serverFilterSelect.innerHTML = optionsHtml;
         serverFilterSelect.value = selectedServer;
       }
 
@@ -465,18 +372,9 @@
           const isActive = selectedServer === srv;
           const count = srv === "전체" ? allEntries.length : serverCounts.get(srv) || 0;
           const activeClass = isActive
-            ? "bg-gradient-to-r from-amber-500/90 to-yellow-600/90 text-[#1b1003] border-amber-300 shadow-md shadow-amber-900/40"
-            : "bg-purple-950/70 text-purple-100/90 border-purple-500/30 hover:border-amber-400/50 hover:text-amber-200";
-
-          return `
-            <button
-              type="button"
-              data-server="${escapeHtml(srv)}"
-              class="px-3.5 py-1.5 rounded-full border text-xs sm:text-sm font-bold transition ${activeClass}"
-            >
-              ${escapeHtml(srv)} <span class="opacity-75 font-semibold ml-0.5">${count}</span>
-            </button>
-          `;
+            ? "bg-gradient-to-r from-amber-500/90 to-yellow-600/90 text-[#1b1003] border-amber-300"
+            : "bg-purple-950/70 text-purple-100/90 border-purple-500/30 hover:border-amber-400/50";
+          return `<button type="button" data-server="${escapeHtml(srv)}" class="px-3.5 py-1.5 rounded-full border text-xs sm:text-sm font-bold transition ${activeClass}">${escapeHtml(srv)} <span class="opacity-75 ml-0.5">${count}</span></button>`;
         })
         .join("");
 
@@ -489,19 +387,16 @@
       });
     }
 
-    // 서버 필터 드롭다운 선택 이벤트
     serverFilterSelect.addEventListener("change", (e) => {
       selectedServer = e.target.value || "전체";
       renderServerFilters();
       renderTable();
     });
 
-    // 현황 테이블 렌더링
     function renderTable() {
       const sortedAll = [...allEntries].sort((a, b) => getTimeMs(b) - getTimeMs(a));
       const dupIds = analyzeDuplicates(sortedAll);
 
-      // 중복 배지 & 정리 버튼 상태 갱신
       if (dupIds.size > 0) {
         dupCountBadge.textContent = `중복 ${dupIds.size}건`;
         dupCountBadge.classList.remove("hidden");
@@ -511,10 +406,9 @@
         cleanupDupBtn.disabled = true;
       }
 
-      const filtered =
-        selectedServer === "전체"
-          ? sortedAll
-          : sortedAll.filter((entry) => (entry.server || "").trim() === selectedServer);
+      const filtered = selectedServer === "전체"
+        ? sortedAll
+        : sortedAll.filter((entry) => (entry.server || "").trim() === selectedServer);
 
       totalCountLabel.textContent = `표시 ${filtered.length}건 / 전체 ${allEntries.length}건`;
 
@@ -528,39 +422,21 @@
       statusTableBody.innerHTML = filtered
         .map((entry) => {
           const isDup = dupIds.has(entry.id);
-          const timeText = formatKoreanTime(getTimeMs(entry));
-
           return `
             <tr class="hover:bg-purple-800/20 transition ${isDup ? "bg-rose-950/20" : ""}">
               <td class="py-3 px-4 align-middle">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-bold text-white">${escapeHtml(entry.playerId)}</span>
-                  <span class="server-badge px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">
-                    ${escapeHtml(entry.server)}
-                  </span>
-                  ${
-                    isDup
-                      ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[11px] font-bold">중복</span>`
-                      : ""
-                  }
+                  <span class="server-badge px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">${escapeHtml(entry.server)}</span>
+                  ${isDup ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[11px] font-bold">중복</span>` : ""}
                 </div>
               </td>
               <td class="py-3 px-4 align-middle">
-                <span class="location-pill inline-block px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap">
-                  ${escapeHtml(entry.location)}
-                </span>
+                <span class="location-pill inline-block px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap">${escapeHtml(entry.location)}</span>
               </td>
-              <td class="py-3 px-4 align-middle text-xs sm:text-sm text-purple-100/85 font-medium whitespace-nowrap">
-                ${escapeHtml(timeText)}
-              </td>
+              <td class="py-3 px-4 align-middle text-xs sm:text-sm text-purple-100/85 font-medium whitespace-nowrap">${escapeHtml(formatKoreanTime(getTimeMs(entry)))}</td>
               <td class="py-3 px-4 align-middle text-center">
-                <button
-                  type="button"
-                  data-delete-id="${escapeHtml(entry.id)}"
-                  class="delete-btn px-3.5 py-1 rounded-full text-xs font-bold whitespace-nowrap"
-                >
-                  삭제
-                </button>
+                <button type="button" data-delete-id="${escapeHtml(entry.id)}" class="delete-btn px-3.5 py-1.5 min-h-[34px] rounded-full text-xs font-bold whitespace-nowrap">삭제</button>
               </td>
             </tr>
           `;
@@ -571,9 +447,7 @@
         btn.addEventListener("click", async () => {
           const docId = btn.getAttribute("data-delete-id");
           if (!docId) return;
-          if (!useLocalMode && !currentUser) return;
           btn.disabled = true;
-          btn.textContent = "...";
           try {
             if (useLocalMode) {
               allEntries = allEntries.filter((entry) => entry.id !== docId);
@@ -581,41 +455,26 @@
               renderServerFilters();
               renderTable();
             } else {
-              await deleteDoc(doc(db, "artifacts", appId, "public", "data", "occupation_entries", docId));
+              await deleteDoc(doc(db, COLLECTION_PATH, docId));
             }
             showToast("항목이 삭제되었습니다.", "info");
-          } catch (err) {
-            console.error("삭제 실패:", err);
+          } catch {
             showToast("삭제 중 오류가 발생했습니다.", "error");
             btn.disabled = false;
-            btn.textContent = "삭제";
           }
         });
       });
     }
 
-    // 중복 자동 삭제 토글
     autoDedupToggle.addEventListener("change", (e) => {
       autoDedup = Boolean(e.target.checked);
-      showToast(
-        autoDedup
-          ? "중복 자동 삭제가 켜졌습니다."
-          : "중복 자동 삭제가 꺼졌습니다. 중복 항목은 배지로 표시됩니다.",
-        "info"
-      );
+      showToast(autoDedup ? "중복 자동 삭제가 켜졌습니다." : "중복 자동 삭제가 꺼졌습니다.", "info");
     });
 
-    // 수동 중복 정리 버튼
     cleanupDupBtn.addEventListener("click", async () => {
-      if (!useLocalMode && !currentUser) return;
       const sorted = [...allEntries].sort((a, b) => getTimeMs(b) - getTimeMs(a));
       const dupIds = analyzeDuplicates(sorted);
-
-      if (dupIds.size === 0) {
-        showToast("정리할 중복 항목이 없습니다.", "info");
-        return;
-      }
-
+      if (dupIds.size === 0) return;
       cleanupDupBtn.disabled = true;
       try {
         if (useLocalMode) {
@@ -624,46 +483,31 @@
           renderServerFilters();
           renderTable();
         } else {
-          const tasks = Array.from(dupIds).map((id) =>
-            deleteDoc(doc(db, "artifacts", appId, "public", "data", "occupation_entries", id))
-          );
-          await Promise.all(tasks);
+          await Promise.all(Array.from(dupIds).map((id) => deleteDoc(doc(db, COLLECTION_PATH, id))));
         }
         showToast(`이전 중복 기록 ${dupIds.size}건을 정리했습니다.`, "success");
-      } catch (err) {
-        console.error("중복 정리 실패:", err);
+      } catch {
         showToast("중복 정리 중 오류가 발생했습니다.", "error");
       } finally {
         cleanupDupBtn.disabled = false;
       }
     });
 
-    // 폼 제출 (등록)
     entryForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!useLocalMode && !currentUser) {
-        showToast("서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.", "error");
-        return;
-      }
-
       const parsed = parseQuickInput(quickInput.value);
       if (!parsed) return;
       if (parsed.error) {
         showToast(parsed.error, "error");
-        quickInput.focus();
         return;
       }
 
       submitBtn.disabled = true;
-      const originalText = submitBtn.textContent;
-      submitBtn.textContent = "등록 중";
-
       try {
         const newIdNorm = normalizeText(parsed.playerId);
         const newSrvNorm = normalizeText(parsed.server);
         const newLocNorm = normalizeText(parsed.location);
 
-        let removedCount = 0;
         const toDelete = autoDedup
           ? allEntries.filter((entry) => {
               const sameId = normalizeText(entry.playerId) === newIdNorm;
@@ -676,35 +520,25 @@
           if (toDelete.length > 0) {
             const removeIds = new Set(toDelete.map((d) => d.id));
             allEntries = allEntries.filter((entry) => !removeIds.has(entry.id));
-            removedCount = toDelete.length;
           }
-          const newEntry = {
+          allEntries = [{
             id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
             playerId: parsed.playerId,
             server: parsed.server,
             location: parsed.location,
-            rawInput: quickInput.value.trim(),
             clientTime: Date.now()
-          };
-          allEntries = [newEntry, ...allEntries];
+          }, ...allEntries];
           saveLocalEntries(allEntries);
           renderServerFilters();
           renderTable();
         } else {
           if (toDelete.length > 0) {
-            await Promise.all(
-              toDelete.map((entry) =>
-                deleteDoc(doc(db, "artifacts", appId, "public", "data", "occupation_entries", entry.id))
-              )
-            );
-            removedCount = toDelete.length;
+            await Promise.all(toDelete.map((entry) => deleteDoc(doc(db, COLLECTION_PATH, entry.id))));
           }
-
           await addDoc(entriesCol, {
             playerId: parsed.playerId,
             server: parsed.server,
             location: parsed.location,
-            rawInput: quickInput.value.trim(),
             updatedAt: serverTimestamp(),
             clientTime: Date.now()
           });
@@ -712,61 +546,33 @@
 
         quickInput.value = "";
         quickInput.focus();
-
-        if (removedCount > 0) {
-          showToast(`등록 완료 (이전 중복 ${removedCount}건 자동 삭제)`, "success");
-        } else {
-          showToast("현황이 등록되었습니다.", "success");
-        }
-      } catch (err) {
-        console.error("등록 실패:", err);
+        showToast(toDelete.length > 0 ? `등록 완료 (이전 중복 ${toDelete.length}건 삭제)` : "현황이 등록되었습니다.", "success");
+      } catch {
         showToast("등록 중 오류가 발생했습니다.", "error");
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = originalText;
       }
     });
 
-    // 인증 및 실시간 리스너 연결
     async function init() {
-      if (!hasFirebaseConfig) {
-        switchToLocalMode("로컬 동기화 모드로 실행되었습니다.");
-        return;
-      }
-
       try {
-        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
-        } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
-        }
-
-        if (!currentUser) {
-          switchToLocalMode("로컬 동기화 모드로 전환되었습니다.");
-          return;
-        }
-
+        await signInAnonymously(auth).catch(() => {});
         onSnapshot(
           entriesCol,
           (snapshot) => {
-            allEntries = snapshot.docs.map((d) => ({
-              id: d.id,
-              ...d.data()
-            }));
+            useLocalMode = false;
+            allEntries = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
             setSyncStatus("live", "실시간 동기화 중");
             renderServerFilters();
             renderTable();
           },
           (err) => {
-            console.warn("Firestore 권한 오류로 로컬 동기화 모드로 전환합니다:", err.code || err.message);
-            switchToLocalMode("DB 권한 제한으로 로컬 동기화 모드로 전환되었습니다.");
+            console.warn("Firestore 연결 실패, 로컬 모드로 전환:", err.code || err.message);
+            switchToLocalMode("Firestore 규칙 확인 전까지 로컬 동기화로 동작합니다.");
           }
         );
-      } catch (err) {
-        console.warn("Firebase 초기화 실패로 로컬 동기화 모드로 전환합니다:", err);
-        switchToLocalMode("로컬 동기화 모드로 전환되었습니다.");
+      } catch {
+        switchToLocalMode("로컬 동기화 모드로 실행되었습니다.");
       }
     }
 
