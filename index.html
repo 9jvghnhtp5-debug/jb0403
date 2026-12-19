@@ -70,7 +70,7 @@
           점령전 실시간 현황판
         </h1>
         <p class="text-xs sm:text-sm text-purple-200/75 mt-1">
-          예시: <span class="text-amber-300/90 font-medium">홍길동 / 1서버 / 암흑최상2</span> (숫자만 써도 <span class="text-amber-300/90 font-medium">1서버</span>로 자동 통합)
+          예시: <span class="text-amber-300/90 font-medium">홍길동 / 1서버 / 암흑최상2</span> (숫자만 써도 <span class="text-amber-300/90 font-medium">1서버</span>로 자동 통합 · 12시간 경과 시 자동 삭제)
         </p>
       </div>
 
@@ -217,6 +217,42 @@
     let selectedServer = "전체";
     let autoDedup = true;
 
+    const TTL_MS = 12 * 60 * 60 * 1000;
+    let isPurgingExpired = false;
+
+    function isExpiredEntry(entry, nowMs = Date.now()) {
+      const t = getTimeMs(entry);
+      if (!t) return false;
+      return nowMs - t >= TTL_MS;
+    }
+
+    async function purgeExpiredEntries(entries) {
+      if (isPurgingExpired || !Array.isArray(entries) || entries.length === 0) return entries;
+      const nowMs = Date.now();
+      const expired = entries.filter((entry) => isExpiredEntry(entry, nowMs));
+      if (expired.length === 0) return entries;
+
+      const expiredIds = new Set(expired.map((e) => e.id));
+      const remaining = entries.filter((e) => !expiredIds.has(e.id));
+
+      isPurgingExpired = true;
+      try {
+        if (useLocalMode) {
+          allEntries = remaining;
+          saveLocalEntries(allEntries);
+          renderServerFilters();
+          renderTable();
+        } else {
+          await Promise.all(
+            expired.map((entry) => deleteDoc(doc(db, COLLECTION_PATH, entry.id)).catch(() => {}))
+          );
+        }
+      } finally {
+        isPurgingExpired = false;
+      }
+      return remaining;
+    }
+
     function escapeHtml(str) {
       return String(str || "")
         .replace(/&/g, "&amp;")
@@ -356,7 +392,8 @@
 
     function renderServerFilters() {
       const serverCounts = new Map();
-      for (const entry of allEntries) {
+      const activeForFilter = allEntries.filter((entry) => !isExpiredEntry(entry));
+      for (const entry of activeForFilter) {
         const srv = normalizeServerName(entry.server);
         if (!srv) continue;
         serverCounts.set(srv, (serverCounts.get(srv) || 0) + 1);
@@ -376,7 +413,7 @@
       } else {
         serverFilterSelect.disabled = false;
         serverFilterSelect.innerHTML = [
-          `<option value="전체">전체 서버 (${allEntries.length})</option>`,
+          `<option value="전체">전체 서버 (${activeForFilter.length})</option>`,
           ...servers.map((srv) => `<option value="${escapeHtml(srv)}">${escapeHtml(srv)} (${serverCounts.get(srv)})</option>`)
         ].join("");
         serverFilterSelect.value = selectedServer;
@@ -386,7 +423,7 @@
       serverFilterContainer.innerHTML = filterList
         .map((srv) => {
           const isActive = selectedServer === srv;
-          const count = srv === "전체" ? allEntries.length : serverCounts.get(srv) || 0;
+          const count = srv === "전체" ? activeForFilter.length : serverCounts.get(srv) || 0;
           const activeClass = isActive
             ? "bg-gradient-to-r from-amber-500/90 to-yellow-600/90 text-[#1b1003] border-amber-300"
             : "bg-purple-950/70 text-purple-100/90 border-purple-500/30 hover:border-amber-400/50";
@@ -411,10 +448,11 @@
 
     function renderTable() {
       const sortedAll = [...allEntries].sort((a, b) => getTimeMs(b) - getTimeMs(a));
-      const dupIds = analyzeDuplicates(sortedAll);
+      const activeEntries = sortedAll.filter((entry) => !isExpiredEntry(entry));
+      const activeDupIds = analyzeDuplicates(activeEntries);
 
-      if (dupIds.size > 0) {
-        dupCountBadge.textContent = `중복 ${dupIds.size}건`;
+      if (activeDupIds.size > 0) {
+        dupCountBadge.textContent = `중복 ${activeDupIds.size}건`;
         dupCountBadge.classList.remove("hidden");
         cleanupDupBtn.disabled = false;
       } else {
@@ -423,10 +461,10 @@
       }
 
       const filtered = selectedServer === "전체"
-        ? sortedAll
-        : sortedAll.filter((entry) => normalizeServerName(entry.server) === selectedServer);
+        ? activeEntries
+        : activeEntries.filter((entry) => normalizeServerName(entry.server) === selectedServer);
 
-      totalCountLabel.textContent = `표시 ${filtered.length}건 / 전체 ${allEntries.length}건`;
+      totalCountLabel.textContent = `표시 ${filtered.length}건 / 전체 ${activeEntries.length}건`;
 
       if (filtered.length === 0) {
         statusTableBody.innerHTML = "";
@@ -437,7 +475,7 @@
       emptyState.classList.add("hidden");
       statusTableBody.innerHTML = filtered
         .map((entry) => {
-          const isDup = dupIds.has(entry.id);
+          const isDup = activeDupIds.has(entry.id);
           const displayServer = normalizeServerName(entry.server) || entry.server;
           return `
             <tr class="hover:bg-purple-800/20 transition ${isDup ? "bg-rose-950/20" : ""}">
@@ -578,10 +616,12 @@
           entriesCol,
           (snapshot) => {
             useLocalMode = false;
-            allEntries = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+            const rawEntries = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+            allEntries = rawEntries.filter((entry) => !isExpiredEntry(entry));
             setSyncStatus("live", "실시간 동기화 중");
             renderServerFilters();
             renderTable();
+            purgeExpiredEntries(rawEntries);
           },
           (err) => {
             console.warn("Firestore 연결 실패, 로컬 모드로 전환:", err.code || err.message);
@@ -594,6 +634,12 @@
     }
 
     init();
+    setInterval(() => {
+      if (allEntries.length === 0) return;
+      if (allEntries.some((entry) => isExpiredEntry(entry))) {
+        purgeExpiredEntries(allEntries);
+      }
+    }, 60 * 1000);
   </script>
 </body>
 </html>
