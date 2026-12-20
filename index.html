@@ -124,16 +124,29 @@
 
     <section class="mb-4">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div class="flex items-center gap-2.5">
-          <label for="serverFilterSelect" class="text-xs sm:text-sm font-semibold text-purple-200/90 whitespace-nowrap">
-            서버 필터
-          </label>
-          <select
-            id="serverFilterSelect"
-            class="px-3.5 py-2 min-h-[40px] rounded-xl bg-[#1a0d2e] border border-purple-500/40 text-sm font-bold text-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition disabled:opacity-50 min-w-[160px]"
-          >
-            <option value="전체">동기화된 서버 없음</option>
-          </select>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-2">
+            <label for="serverFilterSelect" class="text-xs sm:text-sm font-semibold text-purple-200/90 whitespace-nowrap">
+              서버 필터
+            </label>
+            <select
+              id="serverFilterSelect"
+              class="px-3.5 py-2 min-h-[40px] rounded-xl bg-[#1a0d2e] border border-purple-500/40 text-sm font-bold text-amber-200 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition disabled:opacity-50 min-w-[150px]"
+            >
+              <option value="전체">동기화된 서버 없음</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="worldFilterSelect" class="text-xs sm:text-sm font-semibold text-fuchsia-200/90 whitespace-nowrap">
+              이계 필터
+            </label>
+            <select
+              id="worldFilterSelect"
+              class="px-3.5 py-2 min-h-[40px] rounded-xl bg-[#22103a] border border-fuchsia-500/45 text-sm font-bold text-fuchsia-200 focus:outline-none focus:ring-2 focus:ring-fuchsia-400/60 transition min-w-[175px]"
+            >
+              <option value="전체">전체 이계</option>
+            </select>
+          </div>
         </div>
         <span id="totalCountLabel" class="text-xs text-purple-300/70">총 0건</span>
       </div>
@@ -206,6 +219,7 @@
     const dupCountBadge = document.getElementById("dupCountBadge");
     const cleanupDupBtn = document.getElementById("cleanupDupBtn");
     const serverFilterSelect = document.getElementById("serverFilterSelect");
+    const worldFilterSelect = document.getElementById("worldFilterSelect");
     const serverFilterContainer = document.getElementById("serverFilterContainer");
     const totalCountLabel = document.getElementById("totalCountLabel");
     const statusTableBody = document.getElementById("statusTableBody");
@@ -215,7 +229,62 @@
     let useLocalMode = false;
     let allEntries = [];
     let selectedServer = "전체";
+    let selectedWorld = "전체";
     let autoDedup = true;
+
+    const WORLD_GROUPS = [
+      { label: "이계1,2,3서버", servers: [1, 2, 3] },
+      { label: "이계4,5,6서버", servers: [4, 5, 6] },
+      { label: "이계7,8,9서버", servers: [7, 8, 9] },
+      { label: "이계10,11,12서버", servers: [10, 11, 12] },
+      { label: "이계13,14,15서버", servers: [13, 14, 15] },
+      { label: "이계16,17,18서버", servers: [16, 17, 18] },
+      { label: "이계19,20,21서버", servers: [19, 20, 21] },
+      { label: "이계22,23,24서버", servers: [22, 23, 24] },
+      { label: "이계25,26,27서버", servers: [25, 26, 27] },
+      { label: "이계28,29,30서버", servers: [28, 29, 30] },
+      { label: "이계31,32,33서버", servers: [31, 32, 33] },
+      { label: "이계34,35,36서버", servers: [34, 35, 36] },
+      { label: "이계37,38,39서버", servers: [37, 38, 39] }
+    ];
+
+    const SERVER_NUM_TO_WORLD = new Map();
+    for (const g of WORLD_GROUPS) {
+      for (const n of g.servers) {
+        SERVER_NUM_TO_WORLD.set(n, g.label);
+      }
+    }
+
+    function getServerNumber(raw) {
+      const s = String(raw || "").trim().replace(/\s+/g, "");
+      const m = s.match(/^(?:이계)?(\d+)(?:서버|섭)?$/);
+      if (!m) return null;
+      return Number(m[1]);
+    }
+
+    function getWorldGroupLabel(rawServer) {
+      const num = getServerNumber(rawServer);
+      if (num === null) return null;
+      return SERVER_NUM_TO_WORLD.get(num) || null;
+    }
+
+    function hasWorldKeyword(entry) {
+      const loc = String(entry?.location || "");
+      const srv = String(entry?.server || "");
+      return loc.includes("이계") || srv.includes("이계");
+    }
+
+    const NORMAL_REGIONS = ["초원", "빙하", "용암", "암흑"];
+
+    function getNormalRegion(entry) {
+      const loc = String(entry?.location || "");
+      for (const reg of NORMAL_REGIONS) {
+        if (loc.includes(reg)) return reg;
+      }
+      return null;
+    }
+
+    let selectedRegion = "전체";
 
     const TTL_MS = 12 * 60 * 60 * 1000;
     let isPurgingExpired = false;
@@ -391,57 +460,106 @@
     }
 
     function renderServerFilters() {
-      const serverCounts = new Map();
       const activeForFilter = allEntries.filter((entry) => !isExpiredEntry(entry));
-      for (const entry of activeForFilter) {
+      const normalEntries = activeForFilter.filter(
+        (entry) => !hasWorldKeyword(entry) && getNormalRegion(entry) !== null
+      );
+
+      // 서버 필터 드롭다운: 일반 점령위치(초원/빙하/용암/암흑)를 적은 사람들의 서버 목록
+      const serverCounts = new Map();
+      for (const entry of normalEntries) {
         const srv = normalizeServerName(entry.server);
         if (!srv) continue;
         serverCounts.set(srv, (serverCounts.get(srv) || 0) + 1);
       }
-
       const servers = Array.from(serverCounts.keys()).sort((a, b) =>
         a.localeCompare(b, "ko", { numeric: true })
       );
-
       if (selectedServer !== "전체" && !serverCounts.has(selectedServer)) {
         selectedServer = "전체";
       }
 
       if (servers.length === 0) {
-        serverFilterSelect.innerHTML = `<option value="전체">동기화된 서버 없음</option>`;
-        serverFilterSelect.disabled = true;
+        serverFilterSelect.innerHTML = `<option value="전체">전체 (0)</option>`;
       } else {
-        serverFilterSelect.disabled = false;
         serverFilterSelect.innerHTML = [
-          `<option value="전체">전체 서버 (${activeForFilter.length})</option>`,
-          ...servers.map((srv) => `<option value="${escapeHtml(srv)}">${escapeHtml(srv)} (${serverCounts.get(srv)})</option>`)
+          `<option value="전체">전체 (${normalEntries.length})</option>`,
+          ...servers.map(
+            (srv) => `<option value="${escapeHtml(srv)}">${escapeHtml(srv)} (${serverCounts.get(srv)})</option>`
+          )
         ].join("");
-        serverFilterSelect.value = selectedServer;
+      }
+      serverFilterSelect.value = selectedServer;
+
+      // 지역 칩 필터: 초원/빙하/용암/암흑
+      const regionCounts = new Map(NORMAL_REGIONS.map((r) => [r, 0]));
+      for (const entry of normalEntries) {
+        const reg = getNormalRegion(entry);
+        if (reg) regionCounts.set(reg, (regionCounts.get(reg) || 0) + 1);
+      }
+      if (selectedRegion !== "전체" && !NORMAL_REGIONS.includes(selectedRegion)) {
+        selectedRegion = "전체";
       }
 
-      const filterList = ["전체", ...servers];
+      const filterList = ["전체", ...NORMAL_REGIONS];
       serverFilterContainer.innerHTML = filterList
-        .map((srv) => {
-          const isActive = selectedServer === srv;
-          const count = srv === "전체" ? activeForFilter.length : serverCounts.get(srv) || 0;
+        .map((reg) => {
+          const isActive = selectedRegion === reg;
+          const count = reg === "전체" ? normalEntries.length : regionCounts.get(reg) || 0;
           const activeClass = isActive
             ? "bg-gradient-to-r from-amber-500/90 to-yellow-600/90 text-[#1b1003] border-amber-300"
             : "bg-purple-950/70 text-purple-100/90 border-purple-500/30 hover:border-amber-400/50";
-          return `<button type="button" data-server="${escapeHtml(srv)}" class="px-3.5 py-1.5 rounded-full border text-xs sm:text-sm font-bold transition ${activeClass}">${escapeHtml(srv)} <span class="opacity-75 ml-0.5">${count}</span></button>`;
+          return `<button type="button" data-region="${escapeHtml(reg)}" class="px-3.5 py-1.5 rounded-full border text-xs sm:text-sm font-bold transition ${activeClass}">${escapeHtml(reg)} <span class="opacity-75 ml-0.5">${count}</span></button>`;
         })
         .join("");
 
-      serverFilterContainer.querySelectorAll("[data-server]").forEach((btn) => {
+      serverFilterContainer.querySelectorAll("[data-region]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          selectedServer = btn.getAttribute("data-server") || "전체";
+          selectedRegion = btn.getAttribute("data-region") || "전체";
+          selectedWorld = "전체";
           renderServerFilters();
           renderTable();
         });
       });
+      renderWorldFilterOptions(activeForFilter);
+    }
+
+    function renderWorldFilterOptions(activeEntries) {
+      const worldEntries = activeEntries.filter((e) => hasWorldKeyword(e) && getWorldGroupLabel(e.server));
+      const worldCounts = new Map();
+      for (const entry of worldEntries) {
+        const w = getWorldGroupLabel(entry.server);
+        if (!w) continue;
+        worldCounts.set(w, (worldCounts.get(w) || 0) + 1);
+      }
+
+      if (selectedWorld !== "전체" && !WORLD_GROUPS.some((g) => g.label === selectedWorld)) {
+        selectedWorld = "전체";
+      }
+
+      const options = [
+        `<option value="전체">전체 (${worldEntries.length})</option>`,
+        ...WORLD_GROUPS.map((g) => {
+          const cnt = worldCounts.get(g.label) || 0;
+          return `<option value="${escapeHtml(g.label)}">${escapeHtml(g.label)} (${cnt})</option>`;
+        })
+      ];
+      worldFilterSelect.innerHTML = options.join("");
+      worldFilterSelect.value = selectedWorld;
     }
 
     serverFilterSelect.addEventListener("change", (e) => {
       selectedServer = e.target.value || "전체";
+      selectedWorld = "전체";
+      renderServerFilters();
+      renderTable();
+    });
+
+    worldFilterSelect.addEventListener("change", (e) => {
+      selectedWorld = e.target.value || "전체";
+      if (selectedWorld !== "전체") {
+        selectedRegion = "전체";
+      }
       renderServerFilters();
       renderTable();
     });
@@ -460,9 +578,16 @@
         cleanupDupBtn.disabled = true;
       }
 
-      const filtered = selectedServer === "전체"
-        ? activeEntries
-        : activeEntries.filter((entry) => normalizeServerName(entry.server) === selectedServer);
+      const filtered = activeEntries.filter((entry) => {
+        if (selectedWorld !== "전체") {
+          return hasWorldKeyword(entry) && getWorldGroupLabel(entry.server) === selectedWorld;
+        }
+        if (hasWorldKeyword(entry)) return false;
+        if (getNormalRegion(entry) === null) return false;
+        const matchServer = selectedServer === "전체" || normalizeServerName(entry.server) === selectedServer;
+        const matchRegion = selectedRegion === "전체" || getNormalRegion(entry) === selectedRegion;
+        return matchServer && matchRegion;
+      });
 
       totalCountLabel.textContent = `표시 ${filtered.length}건 / 전체 ${activeEntries.length}건`;
 
@@ -483,6 +608,11 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-bold text-white">${escapeHtml(entry.playerId)}</span>
                   <span class="server-badge px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap">${escapeHtml(displayServer)}</span>
+                  ${
+                    hasWorldKeyword(entry) && getWorldGroupLabel(entry.server)
+                      ? `<span class="px-2 py-0.5 rounded-full bg-fuchsia-950/80 border border-fuchsia-400/45 text-fuchsia-200 text-[11px] font-bold whitespace-nowrap">${escapeHtml(getWorldGroupLabel(entry.server))}</span>`
+                      : ""
+                  }
                   ${isDup ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[11px] font-bold">중복</span>` : ""}
                 </div>
               </td>
